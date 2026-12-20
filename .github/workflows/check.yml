@@ -1,0 +1,47 @@
+name: Installation token past one hour
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [master, piotr-fix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check out github-as-code at eaa899d
+        uses: actions/checkout@v5
+        with:
+          repository: ipdxco/github-as-code
+          ref: eaa899daff9336aba205ab0c4652418d0bca3ec5
+          path: gac
+      - name: Apply the fix from filecoin-project/github-mgmt c887c91
+        if: matrix.variant == 'piotr-fix'
+        run: git -C gac apply ../piotr-github-ts.patch
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - name: Install github-as-code's dependencies
+        working-directory: gac/scripts
+        run: pnpm install --frozen-lockfile
+      - name: Call the API once a minute for 75 minutes
+        working-directory: gac/scripts
+        run: |
+          cp ../../probe.ts probe.ts
+          git diff --stat
+          node_modules/.bin/tsx probe.ts
+        env:
+          PROBE_VARIANT: ${{ matrix.variant }}
+          PROBE_REPO: shanurwan/release-pr-ci-repro
+          PROBE_MINUTES: '75'
+          GITHUB_APP_ID: ${{ vars.APP_ID }}
+          GITHUB_APP_PEM_FILE: ${{ secrets.APP_PRIVATE_KEY }}
